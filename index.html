@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Family Jeopardy maker</title>
+<meta name="claude:search" content="A Jeopardy-style quiz board maker for home game nights. In edit mode you click a cell to write its question and answer, name the categories, and add or remove rows and columns; in play mode you reveal questions and answers, cross cells off, keep team scores and hit hidden Daily Doubles. Blue board with gold point values. Also known as a trivia board or JeopardyLabs-style game builder.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Rokkitt:wght@500;700&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#0a1470;--deep:#060b45;--cell:#1b34d8;--hi:#2f4af0;--gold:#ffd052;--ink:#fff;--soft:#cdd5ff;--num:Anton,Impact,sans-serif}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:500 18px/1.35 Rokkitt,Rockwell,Georgia,serif;display:flex;flex-direction:column;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit;font-size:17px}
+button,select,.field{min-height:44px;border:0;border-radius:6px;background:var(--cell);padding:6px 14px;cursor:pointer}
+button:hover:not(:disabled),select:hover{background:var(--hi)}
+button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+input,textarea{background:var(--deep);border:1px solid #5b6ff0;border-radius:6px;padding:8px 10px;min-height:44px}
+select option{background:var(--deep)}
+header,.tools{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:12px 16px 0}
+header h1{margin:0;flex:1 1 220px;font:400 clamp(26px,3.4vw,40px)/1.1 var(--num);overflow-wrap:anywhere}
+header input{flex:1 1 220px;font:400 26px/1.1 var(--num)}
+.seg{display:flex;background:var(--deep);border-radius:8px;padding:4px}
+.seg button{background:none;min-width:84px}
+.seg button[aria-pressed=true],.seg button[aria-pressed=true]:hover:not(:disabled){background:var(--gold);color:#111a5c;font-weight:700}
+.tools .grp{display:flex;align-items:center;gap:6px}
+.tools .grp button{padding:0;width:44px;font-size:22px}
+.tools output{min-width:1.4em;text-align:center;font-weight:700}
+#step{width:84px}
+#note{margin-left:auto;color:var(--soft);font-size:16px}
+main{flex:1 1 0;min-height:260px;overflow:auto;padding:12px 16px 16px;display:flex}
+#board{flex:1;display:grid;gap:5px;background:#000;padding:5px;min-width:calc(var(--cols)*88px);min-height:max-content}
+#board>*{border-radius:0;background:var(--cell);width:100%}
+.cat{display:grid;place-items:center;text-align:center;padding:8px 6px;font:700 clamp(15px,1.55vw,28px)/1.1 Rokkitt,Rockwell,serif;overflow-wrap:break-word;min-height:70px}
+textarea.cat{display:block;resize:none;border:2px dashed #8d9dff;min-height:84px;padding-top:14px}
+.val{font:400 clamp(24px,3.4vw,64px)/1 var(--num);color:var(--gold);text-shadow:2px 2px 0 #0008;padding:4px;position:relative;min-height:48px}
+#board .used{background:#0d1a78;color:#5566bd;text-shadow:none}
+.used::after{content:"";position:absolute;inset:14%;background:linear-gradient(to top right,transparent calc(50% - 3px),#ff6b5e calc(50% - 3px) calc(50% + 3px),transparent calc(50% + 3px)),linear-gradient(to bottom right,transparent calc(50% - 3px),#ff6b5e calc(50% - 3px) calc(50% + 3px),transparent calc(50% + 3px))}
+.edit{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;padding:7px 8px;min-height:86px;overflow:hidden;font-size:15px;line-height:1.15}
+.edit b{font:400 19px/1.1 var(--num);color:var(--gold)}
+.edit span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:break-word;width:100%}
+#board .edit.empty{background:#1023a0}.edit.empty span{color:var(--soft)}
+.edit i{font-style:normal;font-weight:700;color:#ffb3aa;font-size:14px}.edit i.dd{color:var(--gold)}
+#show{flex:1;display:flex;flex-direction:column;gap:10px}
+#card{flex:1;background:var(--cell);border:5px solid #000;display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:4%;text-align:center;padding:20px clamp(16px,5vw,80px);cursor:pointer;overflow:auto;container-type:inline-size;min-height:200px}
+#card p{margin:0;white-space:pre-wrap;overflow-wrap:break-word;max-width:100%;font-weight:700;line-height:1.15;font-size:var(--fs)}
+#card p.asked{font-size:clamp(17px,2.4cqw,30px);font-weight:500;color:var(--soft)}
+#card p.ans{color:var(--gold)}
+#card h2{margin:0;font:400 clamp(44px,11cqw,150px)/1 var(--num);color:var(--gold);text-shadow:4px 4px 0 #0008}
+.wager{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;align-items:end}
+.wager label{display:grid;gap:4px;text-align:left}.wager input{width:130px}
+.wager select{background:var(--deep)}
+.go,.wager button{background:var(--gold);color:#111a5c;font-weight:700}
+.go:hover,.wager button:hover{background:#ffe08a!important}
+.under{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center}
+#teams{display:flex;gap:10px;overflow-x:auto;padding:10px 16px 14px;background:var(--deep)}
+.team{flex:1 0 190px;max-width:340px;display:grid;grid-template-columns:1fr 1fr 44px;gap:6px}
+.team input{border-color:transparent;text-align:center;font-weight:700}
+.team input:hover{border-color:#5b6ff0}
+.team .name{grid-column:1/3}
+.team .score{grid-column:1/-1;font:400 34px/1 var(--num);color:var(--gold);padding:4px}
+.team .x{background:none;padding:0;color:var(--soft)}
+.team .pm{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.team.on{outline:3px solid var(--gold);outline-offset:3px;border-radius:6px}
+#add{flex:none;align-self:center}
+dialog{border:0;border-radius:10px;background:var(--bg);color:var(--ink);padding:20px;width:min(940px,calc(100vw - 24px));max-height:calc(100% - 24px)}
+dialog::backdrop{background:#02052acc}
+dialog h2{margin:0 0 14px;font:400 26px/1.15 var(--num);overflow-wrap:anywhere}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:16px}
+.two label{display:grid;gap:6px;font-weight:700;background:var(--cell);padding:12px;border-radius:8px}
+.two textarea{height:200px;resize:vertical;font-size:20px;font-weight:500}
+.ck{display:flex;gap:10px;align-items:center;min-height:44px;margin:10px 0;cursor:pointer}.ck input{width:22px;height:22px;min-height:0;accent-color:var(--gold)}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#fff;color:#111a5c;border-radius:8px;padding:8px 10px 8px 18px;display:flex;gap:14px;align-items:center;max-width:calc(100vw - 24px);box-shadow:0 6px 24px #0009;z-index:5;font-weight:700}
+#toast button{color:#fff}
+@media(max-width:600px){header,.tools,main{padding-left:10px;padding-right:10px}#note{margin-left:0}.two textarea{height:110px}}
+</style></head><body>
+<header>
+ <h1 id="title"></h1><input id="name" aria-label="Game name" maxlength="80">
+ <div class="seg"><button id="mEdit">Edit</button><button id="mPlay">Play</button></div>
+</header>
+<div class="tools" id="tEdit">
+ <select id="pick" aria-label="Choose a game"></select>
+ <button id="new">New game</button><button id="dup">Duplicate</button><button id="del">Delete game</button>
+ <div class="grp">Columns <button id="c-" aria-label="Remove last column">−</button><output id="cols"></output><button id="c+" aria-label="Add column">+</button></div>
+ <div class="grp">Rows <button id="r-" aria-label="Remove last row">−</button><output id="rows"></output><button id="r+" aria-label="Add row">+</button></div>
+ <label class="grp">Points per row <input id="step" type="number" min="1" step="50"></label>
+ <button id="save" hidden>Save backup file</button><button id="load">Load backup file</button><input id="file" type="file" accept=".json,application/json" hidden>
+ <span id="note" role="status"></span>
+</div>
+<div class="tools" id="tPlay"><button id="reset">Start over</button><button id="full">Full screen</button></div>
+<main>
+ <div id="board"></div>
+ <div id="show" hidden><div id="card" tabindex="0"></div>
+ <div class="under"><span id="hint"></span><button id="keep">Back without crossing out</button></div></div>
+</main>
+<div id="teams"></div>
+<dialog id="dlg" aria-labelledby="dT"><h2 id="dT"></h2>
+ <div class="two"><label>Question<textarea id="q"></textarea></label><label>Answer<textarea id="a"></textarea></label></div>
+ <label class="ck"><input type="checkbox" id="dd">Make this a hidden Daily Double</label>
+ <div class="under"><div class="under"><button id="prev">Previous</button><button id="next">Next</button></div><button id="done" class="go">Done</button></div>
+</dialog>
+<div id="toast" role="status" hidden><span></span><button>Undo</button></div>
+<script>
+{
+const $=i=>document.getElementById(i), KEY='family-jeopardy-v1', MAX=12;
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const cell=()=>({q:'',a:'',dd:false,x:false});
+const blank=()=>({id:uid(),updated:0,title:'New game',step:100,cats:Array(7).fill(''),cells:Array.from({length:6},()=>Array.from({length:7},cell)),teams:[{name:'Team 1',score:0},{name:'Team 2',score:0}]});
+const SAMPLE={
+ 'Animals':['What is the tallest animal in the world?|The giraffe','What do you call a baby kangaroo?|A joey','How many legs does a spider have?|Eight','What is the only mammal that can truly fly?|The bat','What is the largest animal on Earth?|The blue whale','How many hearts does an octopus have?|Three'],
+ 'Food':['What fruit is dried to make raisins?|Grapes','What is the main ingredient in guacamole?|Avocado','What bean is chocolate made from?|The cocoa (cacao) bean','What country does the cheese called feta come from?|Greece','What nut is used to make marzipan?|Almonds','What is the most expensive spice in the world by weight?|Saffron'],
+ 'Holidays':['What do people carve for Halloween?|A pumpkin','What color is the nose of Santa\'s most famous reindeer?|Red','What are you supposed to do under the mistletoe?|Kiss','How many candles does a Hanukkah menorah hold, counting the helper candle?|Nine','What country gave the world the Christmas tree tradition?|Germany','In the song, what is given on the fifth day of Christmas?|Five gold rings'],
+ 'Geography':['What is the largest ocean?|The Pacific Ocean','What country is shaped like a boot?|Italy','What is the smallest continent?|Australia','What is the capital of Canada?|Ottawa','What is the smallest country in the world?|Vatican City','What is the only U.S. state name with just one syllable?|Maine'],
+ 'Movies':['What kind of fish is Nemo?|A clownfish','What is the name of the cowboy in Toy Story?|Woody','What is the name of the snowman in Frozen?|Olaf','What school does Harry Potter attend?|Hogwarts','What is the name of the lion cub in The Lion King?|Simba','What was the first full-length animated Disney movie?|Snow White and the Seven Dwarfs'],
+ 'Science':['What planet do we live on?|Earth','What force pulls things toward the ground?|Gravity','What is the largest planet in our solar system?|Jupiter','What gas do plants take in from the air to make food?|Carbon dioxide','What is the chemical symbol for gold?|Au','How many bones does an adult human have?|206'],
+ 'Sports':['What sport uses a bat, a glove and four bases?|Baseball','How many players does a soccer team have on the field?|Eleven','What is a perfect score in ten-pin bowling?|300','How many rings are on the Olympic flag?|Five','What sport is played at Wimbledon?|Tennis','How long is a marathon, to the nearest mile?|26 miles']};
+function sample(){const g=blank();g.title='Family game night (sample)';g.cats=Object.keys(SAMPLE);
+ g.cats.forEach((k,c)=>SAMPLE[k].forEach((s,r)=>{const[q,a]=s.split('|');Object.assign(g.cells[r][c],{q,a})}));g.cells[3][1].dd=g.cells[4][5].dd=true;return g}
+// Accept only well-formed games from storage or a backup file
+function clean(g){if(!g||!Array.isArray(g.cats)||!Array.isArray(g.cells)||!g.cats.length||!g.cells.length)return null;
+ const S=v=>v==null?'':String(v),cats=g.cats.slice(0,MAX).map(S);
+ return{id:/^[a-z0-9]+$/.test(g.id)?g.id:uid(),updated:+g.updated||0,title:S(g.title),step:+g.step>0?+g.step:100,cats,
+ cells:g.cells.slice(0,MAX).map(r=>cats.map((_,c)=>{const o=(r||[])[c]||{};return{q:S(o.q),a:S(o.a),dd:!!o.dd,x:!!o.x}})),
+ teams:(Array.isArray(g.teams)?g.teams:[]).map(t=>({name:S(t?.name),score:+t?.score||0}))}}
+
+let games={},cur='',mode='edit',view=null,ed=null,amt=0,active=-1,stamp=0,db=null,synced=false;
+const G=()=>games[cur], live=()=>Object.values(games).filter(g=>!g.deleted), V=r=>(r+1)*G().step;
+
+/* ---------- saving ---------- */
+const dirty=new Set();let timer,busy=false;
+function local(){try{localStorage.setItem(KEY,JSON.stringify({cur,mode,games:Object.values(games).filter(g=>g.updated)}));return true}catch{return false}}
+function status(s){$('note').textContent=s}
+function save(id=cur){hideToast();games[id].updated=Math.max(Date.now(),games[id].updated+1);const ok=local();dirty.add(id);
+ status(db?'Saving…':ok?'Saved in this browser':'Not saved: save a backup file');clearTimeout(timer);timer=setTimeout(flush,700)}
+async function flush(){if(!db||!synced||busy||!dirty.size)return;busy=true;let bad=false;
+ for(const id of [...dirty]){dirty.delete(id);const g=games[id];try{await db.doc('games/'+id).set({updated:g.updated,deleted:!!g.deleted,json:g.deleted?'':JSON.stringify(g)})}catch(e){console.warn(e);dirty.add(id);bad=true}}
+ busy=false;status(bad?'Saved in this browser only':dirty.size?'Saving…':'Saved');if(dirty.size){clearTimeout(timer);timer=setTimeout(flush,bad?15000:700)}}
+addEventListener('visibilitychange',()=>document.hidden&&flush());
+function merge(snap){let redraw=false;const seen={};
+ for(const d of snap.docs){const v=d.data(),id=d.id;seen[id]=v.updated;if(games[id]&&games[id].updated>=v.updated)continue;
+  let g=null;if(v.deleted)g={id,updated:v.updated,deleted:true};else try{g=clean(JSON.parse(v.json))}catch{}
+  if(g){g.id=id;g.updated=v.updated;games[id]=g;redraw=true}}
+ if(!snap.metadata?.fromCache){if(!synced){synced=true;for(const g of Object.values(games))if(g.updated>(seen[g.id]||0))dirty.add(g.id)}
+  if(dirty.size)flush();else status('Saved')}
+ if(redraw){// an untouched starter board gives way to real saved games
+  if((!G()||G().deleted||!G().updated)&&!view&&!$('dlg').open){const s=live().filter(g=>g.updated).sort((a,b)=>b.updated-a.updated)[0];if(s){if(G()&&!G().updated)delete games[cur];cur=s.id}}
+  if(!G()||G().deleted){view=null;$('dlg').open&&$('dlg').close();ensure()}
+  if(view&&!G().cells[view.r]?.[view.c])view=null;
+  local();render()}}
+function ensure(){if(G()&&!G().deleted)return;const s=live().sort((a,b)=>b.updated-a.updated)[0];if(s)cur=s.id;else{const g=blank();games[g.id]=g;cur=g.id}}
+
+/* ---------- undo messages ---------- */
+let tt;function hideToast(){$('toast').hidden=true;clearTimeout(tt)}
+function toast(msg,undo){hideToast();const[s,b]=$('toast').children;s.textContent=msg;b.hidden=!undo;b.onclick=()=>{hideToast();undo()};$('toast').hidden=false;tt=setTimeout(hideToast,undo?12000:6000)}
+function undoable(msg,fn){const id=cur,old=JSON.stringify(G());fn();save(id);ensure();render();
+ toast(msg,()=>{const g=JSON.parse(old);g.updated=games[id].updated;games[id]=g;cur=id;save();render()})}
+
+/* ---------- drawing ---------- */
+const el=(t,c,s)=>{const e=document.createElement(t);if(c)e.className=c;if(s!=null)e.textContent=s;return e};
+function render(){const g=G(),E=mode==='edit';
+ $('title').textContent=g.title||'Untitled game';$('title').hidden=E;$('name').hidden=!E;if(document.activeElement!==$('name'))$('name').value=g.title;
+ $('mEdit').setAttribute('aria-pressed',E);$('mPlay').setAttribute('aria-pressed',!E);
+ $('tEdit').hidden=!E;$('tPlay').hidden=E||!!view;$('teams').hidden=E;
+ $('cols').textContent=g.cats.length;$('rows').textContent=g.cells.length;$('step').value=g.step;
+ $('c-').disabled=g.cats.length<2;$('r-').disabled=g.cells.length<2;$('c+').disabled=g.cats.length>=MAX;$('r+').disabled=g.cells.length>=MAX;
+ $('pick').replaceChildren(...live().map(x=>{const o=el('option','',x.title||'Untitled game');o.value=x.id;o.selected=x.id===cur;return o}));
+ $('board').hidden=!!view;$('show').hidden=!view;
+ if(view)card();else board();if(!E)teams()}
+function board(){const g=G(),b=$('board'),E=mode==='edit',out=[];
+ b.style.setProperty('--cols',g.cats.length);b.style.gridTemplateColumns=`repeat(${g.cats.length},minmax(0,1fr))`;b.style.gridTemplateRows=`auto repeat(${g.cells.length},minmax(max-content,1fr))`;
+ g.cats.forEach((t,c)=>{if(!E)return out.push(el('div','cat',t||'Category '+(c+1)));
+  const i=el('textarea','cat');i.id='cat-'+c;i.value=t;i.placeholder='Category '+(c+1);i.maxLength=60;i.setAttribute('aria-label','Title of column '+(c+1));
+  i.oninput=()=>{i.value=i.value.replace(/\n/g,' ');G().cats[c]=i.value;save()};i.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();($('cat-'+(c+1))||i).focus()}};out.push(i)});
+ g.cells.forEach((row,r)=>row.forEach((o,c)=>{const n=el('button',E?'edit'+(o.q?'':' empty'):'val'+(o.x?' used':''));n.dataset.p=r+'-'+c;
+  const where=`${g.cats[c]||'Category '+(c+1)} for ${V(r)}`;
+  if(E){n.append(el('b','',V(r)),el('span','',o.q||'Add question'));if(o.q&&!o.a)n.append(el('i','','No answer yet'));if(o.dd)n.append(el('i','dd','Daily Double'));n.setAttribute('aria-label','Edit '+where);n.onclick=()=>openEd(r,c)}
+  else{n.textContent=V(r);n.setAttribute('aria-label',where+(o.x?', already played':''));n.onclick=()=>openCell(r,c)}
+  out.push(n)}));
+ b.replaceChildren(...out)}
+const fs=s=>s.length<50?'clamp(28px,6.4cqw,88px)':s.length<120?'clamp(25px,4.8cqw,66px)':s.length<260?'clamp(21px,3.5cqw,46px)':'clamp(18px,2.6cqw,32px)';
+const para=(s,c)=>{const p=el('p',c,s);p.style.setProperty('--fs',fs(s));return p};
+function card(){const g=G(),o=g.cells[view.r][view.c],k=$('card'),dd=view.s==='dd';
+ const q=o.q||'No question written for this cell yet',a=o.a||'No answer written for this cell yet';
+ k.style.cursor=dd?'default':'';
+ if(dd){const w=el('div','wager');k.replaceChildren(el('h2','','Daily Double!'),w);
+  const L=el('label','','Team'),s=el('select');s.id='wTeam';g.teams.forEach((t,i)=>{const x=el('option','',t.name||'Team '+(i+1));x.value=i;s.append(x)});L.append(s);
+  const M=el('label','','Wager'),n=el('input');n.id='wAmt';n.type='number';n.min=0;n.value=V(view.r);M.append(n);
+  const b=el('button','','Show question');b.onclick=e=>{e.stopPropagation();amt=Math.max(0,Math.round(+n.value||0));active=g.teams.length?+s.value:-1;view.s='q';stamp=Date.now();render();k.focus()};
+  n.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();b.click()}};
+  if(g.teams.length)w.append(L);w.append(M,b);
+ }else if(view.s==='q')k.replaceChildren(para(q));
+ else k.replaceChildren(para(q,'asked'),para(a,'ans'));
+ $('hint').textContent=dd?'Pick the team and how much they risk':view.s==='q'?'Click to show the answer':'Click to go back to the board';
+ $('keep').textContent=o.x?'Put back on the board':'Back without crossing out'}
+function teams(){const g=G(),n=amt||g.step;
+ $('teams').replaceChildren(...g.teams.map((t,i)=>{const d=el('div','team'+(i===active&&view?' on':''));
+  const a=el('input','name');a.id='tn-'+i;a.value=t.name;a.maxLength=30;a.setAttribute('aria-label','Team name');a.oninput=()=>{t.name=a.value;save()};
+  const x=el('button','x','✕');x.setAttribute('aria-label','Remove '+t.name);x.onclick=()=>undoable(`Removed ${t.name||'team'}`,()=>{G().teams.splice(i,1);active=-1});
+  const s=el('input','score');s.id='ts-'+i;s.value=t.score;s.setAttribute('aria-label',t.name+' score');s.onfocus=()=>s.select();s.onchange=()=>{const v=parseInt(s.value.replace(/[^\d-]/g,''),10);if(!isNaN(v)){t.score=v;save()}s.value=t.score};s.onkeydown=e=>e.key==='Enter'&&s.blur();
+  const p=el('div','pm');for(const k of[-1,1]){const b=el('button','',(k<0?'−':'+')+n);b.onclick=()=>{t.score+=k*n;s.value=t.score;save()};p.append(b)}
+  d.append(a,x,s,p);return d}),Object.assign(el('button','','Add team'),{id:'add',onclick(){G().teams.push({name:'Team '+(G().teams.length+1),score:0});save();render();const i=$('tn-'+(G().teams.length-1));i.focus();i.select()}}))}
+
+/* ---------- playing ---------- */
+function openCell(r,c){const o=G().cells[r][c];amt=V(r);active=-1;view={r,c,s:o.dd&&!o.x?'dd':'q'};stamp=Date.now();render();view.s==='dd'?$('wAmt').select():$('card').focus()}
+function back(x){const o=G().cells[view.r][view.c],p=view.r+'-'+view.c,was=o.x;o.x=x;view=null;active=-1;if(was!==x)save();render();document.querySelector(`[data-p="${p}"]`)?.focus({preventScroll:true});
+ if(x&&!was&&G().cells.flat().every(o=>o.x)&&G().teams.length){const m=Math.max(...G().teams.map(t=>t.score)),w=G().teams.filter(t=>t.score===m).map(t=>t.name);toast(w.length>1?`Board finished! ${w.join(' and ')} tie with ${m}`:`Board finished! ${w[0]} wins with ${m}`)}}
+// the short pause stops a double-click from skipping past the question
+function advance(){if(!view||view.s==='dd'||Date.now()-stamp<350)return;stamp=Date.now();if(view.s==='q'){view.s='a';card()}else back(true)}
+$('card').onclick=advance;$('keep').onclick=()=>back(false);
+addEventListener('keydown',e=>{if(!view||e.repeat)return;if(e.key==='Escape')return back(G().cells[view.r][view.c].x);
+ if((e.key===' '||e.key==='Enter')&&!e.target.closest('input,button,select')){e.preventDefault();advance()}});
+$('reset').onclick=()=>undoable('Board and scores reset',()=>{G().cells.flat().forEach(o=>o.x=false);G().teams.forEach(t=>t.score=0);amt=0});
+$('full').onclick=async()=>{try{document.fullscreenElement?await document.exitFullscreen():await document.documentElement.requestFullscreen()}catch{toast('Full screen is not available here. Try your browser\'s own full screen, usually F11.')}};
+
+/* ---------- editing ---------- */
+function openEd(r,c){ed={r,c};const g=G(),o=g.cells[r][c];$('dT').textContent=`${g.cats[c]||'Category '+(c+1)} for ${V(r)}`;$('q').value=o.q;$('a').value=o.a;$('dd').checked=o.dd;
+ $('prev').disabled=!r&&!c;$('next').disabled=r===g.cells.length-1&&c===g.cats.length-1;if(!$('dlg').open)$('dlg').showModal();$('q').focus()}
+function move(d){const n=G().cells.length,i=ed.c*n+ed.r+d;openEd(i%n,Math.floor(i/n))}
+const put=(k,v)=>{G().cells[ed.r][ed.c][k]=v;save()};
+$('q').oninput=e=>put('q',e.target.value);$('a').oninput=e=>put('a',e.target.value);$('dd').onchange=e=>put('dd',e.target.checked);
+$('prev').onclick=()=>move(-1);$('next').onclick=()=>move(1);$('done').onclick=()=>$('dlg').close();
+$('dlg').onclose=()=>{render();if(ed)document.querySelector(`[data-p="${ed.r}-${ed.c}"]`)?.focus({preventScroll:true})};
+$('name').oninput=e=>{G().title=e.target.value;save();const o=$('pick').selectedOptions[0];if(o)o.textContent=e.target.value||'Untitled game'};
+$('step').onchange=e=>{const v=Math.round(+e.target.value);if(v>0){G().step=v;amt=0;save()}render()};
+$('c+').onclick=()=>{G().cats.push('');G().cells.forEach(r=>r.push(cell()));save();render()};
+$('r+').onclick=()=>{G().cells.push(G().cats.map(cell));save();render()};
+$('c-').onclick=()=>undoable('Removed the last column',()=>{G().cats.pop();G().cells.forEach(r=>r.pop())});
+$('r-').onclick=()=>undoable('Removed the last row',()=>{G().cells.pop()});
+const setMode=m=>{mode=m;view=null;local();render()};$('mEdit').onclick=()=>setMode('edit');$('mPlay').onclick=()=>setMode('play');
+$('pick').onchange=e=>{cur=e.target.value;amt=0;hideToast();local();render()};
+$('new').onclick=()=>{const g=blank();games[g.id]=g;cur=g.id;amt=0;save();render();$('name').focus();$('name').select()};
+$('dup').onclick=()=>{const g=JSON.parse(JSON.stringify(G()));g.id=uid();g.updated=0;g.title=(g.title+' copy').slice(0,80);g.cells.flat().forEach(o=>o.x=false);g.teams.forEach(t=>t.score=0);games[g.id]=g;cur=g.id;save();render()};
+$('del').onclick=()=>{const id=cur;undoable(`Deleted ${G().title||'game'}`,()=>{games[id]={id,updated:games[id].updated,deleted:true}})};
+
+/* ---------- backup files ---------- */
+let saver=null;
+$('save').onclick=async()=>{try{await saver('jeopardy-games.json',JSON.stringify({app:'family-jeopardy',games:live()},null,1))}catch{toast('The backup file was not saved')}};
+$('load').onclick=()=>$('file').click();
+$('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+ try{const l=JSON.parse(await f.text()).games.map(clean).filter(Boolean);if(!l.length)throw 0;for(const g of l){g.id=uid();games[g.id]=g;cur=g.id;save(g.id)}render();toast(`Loaded ${l.length} game${l.length>1?'s':''}`)}
+ catch{toast('That file is not a backup from this page')}};
+
+/* ---------- start ---------- */
+function start(d){let s=d;if(!s?.games)try{s=JSON.parse(localStorage.getItem(KEY))}catch{s=null}
+ for(const g of s?.games||[]){const x=g?.deleted?g:clean(g);if(x)games[x.id]=x}
+ cur=s?.cur;mode=s?.mode==='play'?'play':'edit';
+ if(!live().length){const g=sample();games[g.id]=g;cur=g.id}
+ ensure();render();connect()}
+async function connect(){
+ if(!window.claude?.use){status('Saves in this browser');saver=async(n,t)=>{const a=el('a');a.href=URL.createObjectURL(new Blob([t],{type:'application/json'}));a.download=n;a.click()};$('save').hidden=false;return}
+ claude.use('downloads').then(x=>{if(x){saver=(filename,data)=>x.save({filename,data});$('save').hidden=false}}).catch(()=>{});
+ status('Loading saved games…');
+ try{db=await claude.use('db');if(!db)throw 0;const t=setTimeout(()=>synced||status('Saved in this browser only'),10000);
+  db.collection('games').onSnapshot(s=>{clearTimeout(t);merge(s)},e=>{clearTimeout(t);console.warn(e);status('Saved in this browser only')})}
+ catch{db=null;status('Saves in this browser only')}}
+const hot=window.claude?.hot;hot?.snapshot?.(()=>({cur,mode,games:Object.values(games)}));
+hot?.ready?hot.ready(start):start(hot?.data);
+}
+</script></body></html>
