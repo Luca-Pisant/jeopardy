@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Family Jeopardy maker</title>
-<meta name="claude:search" content="A Jeopardy-style quiz board maker for home game nights. In edit mode you click a cell to write its question and answer, name the categories, and add or remove rows and columns; in play mode you reveal questions and answers, cross cells off, keep team scores and hit hidden Daily Doubles. Blue board with gold point values. Also known as a trivia board or JeopardyLabs-style game builder.">
+<meta name="claude:search" content="A Jeopardy-style quiz board maker for home game nights. In edit mode you click a cell to write its question and answer or add a picture, name the categories, and add or remove rows and columns; in play mode you reveal questions and answers, cross cells off, keep team scores and hit hidden Daily Doubles. Blue board with gold point values. Also known as a trivia board or JeopardyLabs-style game builder.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Rokkitt:wght@500;700&display=swap">
 <style>
@@ -46,6 +46,13 @@ textarea.cat{display:block;resize:none;border:2px dashed #8d9dff;min-height:84px
 #card p{margin:0;white-space:pre-wrap;overflow-wrap:break-word;max-width:100%;font-weight:700;line-height:1.15;font-size:var(--fs)}
 #card p.asked{font-size:clamp(17px,2.4cqw,30px);font-weight:500;color:var(--soft)}
 #card p.ans{color:var(--gold)}
+#card p.cap{font-size:clamp(20px,3.2cqw,46px)}
+#card img{flex:1 1 0;min-height:150px;width:100%;object-fit:contain}
+#pic{display:flex;flex-wrap:wrap;gap:10px;align-items:center;font-weight:500}
+#pic button{background:var(--deep)}#pic button:hover{background:var(--hi)}
+#pic img{height:110px;max-width:100%;object-fit:contain;background:var(--deep);border-radius:6px}
+#pic small{font-size:15px;color:var(--soft)}
+dialog.over{outline:4px dashed var(--gold);outline-offset:-8px}
 #card h2{margin:0;font:400 clamp(44px,11cqw,150px)/1 var(--num);color:var(--gold);text-shadow:4px 4px 0 #0008}
 .wager{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;align-items:end}
 .wager label{display:grid;gap:4px;text-align:left}.wager input{width:130px}
@@ -67,7 +74,7 @@ dialog{border:0;border-radius:10px;background:var(--bg);color:var(--ink);padding
 dialog::backdrop{background:#02052acc}
 dialog h2{margin:0 0 14px;font:400 26px/1.15 var(--num);overflow-wrap:anywhere}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:16px}
-.two label{display:grid;gap:6px;font-weight:700;background:var(--cell);padding:12px;border-radius:8px}
+.two>div{display:grid;gap:8px;align-content:start;font-weight:700;background:var(--cell);padding:12px;border-radius:8px}
 .two textarea{height:200px;resize:vertical;font-size:20px;font-weight:500}
 .ck{display:flex;gap:10px;align-items:center;min-height:44px;margin:10px 0;cursor:pointer}.ck input{width:22px;height:22px;min-height:0;accent-color:var(--gold)}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#fff;color:#111a5c;border-radius:8px;padding:8px 10px 8px 18px;display:flex;gap:14px;align-items:center;max-width:calc(100vw - 24px);box-shadow:0 6px 24px #0009;z-index:5;font-weight:700}
@@ -95,7 +102,9 @@ dialog h2{margin:0 0 14px;font:400 26px/1.15 var(--num);overflow-wrap:anywhere}
 </main>
 <div id="teams"></div>
 <dialog id="dlg" aria-labelledby="dT"><h2 id="dT"></h2>
- <div class="two"><label>Question<textarea id="q"></textarea></label><label>Answer<textarea id="a"></textarea></label></div>
+ <div class="two"><div><label for="q">Question</label><textarea id="q"></textarea>
+  <div id="pic"><img id="thumb" alt="Picture for this question" hidden><button id="addPic">Add picture</button><button id="rmPic">Remove picture</button><small id="picMsg" role="status"></small><input id="picFile" type="file" accept="image/*" aria-label="Picture file" hidden></div></div>
+ <div><label for="a">Answer</label><textarea id="a"></textarea></div></div>
  <label class="ck"><input type="checkbox" id="dd">Make this a hidden Daily Double</label>
  <div class="under"><div class="under"><button id="prev">Previous</button><button id="next">Next</button></div><button id="done" class="go">Done</button></div>
 </dialog>
@@ -104,7 +113,7 @@ dialog h2{margin:0 0 14px;font:400 26px/1.15 var(--num);overflow-wrap:anywhere}
 {
 const $=i=>document.getElementById(i), KEY='family-jeopardy-v1', MAX=12;
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
-const cell=()=>({q:'',a:'',dd:false,x:false});
+const cell=()=>({q:'',a:'',img:'',blob:'',dd:false,x:false});
 const blank=()=>({id:uid(),updated:0,title:'New game',step:100,cats:Array(7).fill(''),cells:Array.from({length:6},()=>Array.from({length:7},cell)),teams:[{name:'Team 1',score:0},{name:'Team 2',score:0}]});
 const SAMPLE={
  'Animals':['What is the tallest animal in the world?|The giraffe','What do you call a baby kangaroo?|A joey','How many legs does a spider have?|Eight','What is the only mammal that can truly fly?|The bat','What is the largest animal on Earth?|The blue whale','How many hearts does an octopus have?|Three'],
@@ -120,7 +129,7 @@ function sample(){const g=blank();g.title='Family game night (sample)';g.cats=Ob
 function clean(g){if(!g||!Array.isArray(g.cats)||!Array.isArray(g.cells)||!g.cats.length||!g.cells.length)return null;
  const S=v=>v==null?'':String(v),cats=g.cats.slice(0,MAX).map(S);
  return{id:/^[a-z0-9]+$/.test(g.id)?g.id:uid(),updated:+g.updated||0,title:S(g.title),step:+g.step>0?+g.step:100,cats,
- cells:g.cells.slice(0,MAX).map(r=>cats.map((_,c)=>{const o=(r||[])[c]||{};return{q:S(o.q),a:S(o.a),dd:!!o.dd,x:!!o.x}})),
+ cells:g.cells.slice(0,MAX).map(r=>cats.map((_,c)=>{const o=(r||[])[c]||{};return{q:S(o.q),a:S(o.a),img:/^[a-z0-9]+$/.test(o.img)?o.img:'',blob:/^[\w.-]+$/.test(o.blob)?o.blob:'',dd:!!o.dd,x:!!o.x}})),
  teams:(Array.isArray(g.teams)?g.teams:[]).map(t=>({name:S(t?.name),score:+t?.score||0}))}}
 
 let games={},cur='',mode='edit',view=null,ed=null,amt=0,active=-1,stamp=0,db=null,synced=false;
@@ -130,7 +139,7 @@ const G=()=>games[cur], live=()=>Object.values(games).filter(g=>!g.deleted), V=r
 const dirty=new Set();let timer,busy=false;
 function local(){try{localStorage.setItem(KEY,JSON.stringify({cur,mode,games:Object.values(games).filter(g=>g.updated)}));return true}catch{return false}}
 function status(s){$('note').textContent=s}
-function save(id=cur){hideToast();games[id].updated=Math.max(Date.now(),games[id].updated+1);const ok=local();dirty.add(id);
+function save(id=cur,quiet){if(!quiet)hideToast();games[id].updated=Math.max(Date.now(),games[id].updated+1);const ok=local();dirty.add(id);
  status(db?'Saving…':ok?'Saved in this browser':'Not saved: save a backup file');clearTimeout(timer);timer=setTimeout(flush,700)}
 async function flush(){if(!db||!synced||busy||!dirty.size)return;busy=true;let bad=false;
  for(const id of [...dirty]){dirty.delete(id);const g=games[id];try{await db.doc('games/'+id).set({updated:g.updated,deleted:!!g.deleted,json:g.deleted?'':JSON.stringify(g)})}catch(e){console.warn(e);dirty.add(id);bad=true}}
@@ -148,6 +157,29 @@ function merge(snap){let redraw=false;const seen={};
   if(view&&!G().cells[view.r]?.[view.c])view=null;
   local();render()}}
 function ensure(){if(G()&&!G().deleted)return;const s=live().sort((a,b)=>b.updated-a.updated)[0];if(s)cur=s.id;else{const g=blank();games[g.id]=g;cur=g.id}}
+
+/* ---------- pictures ----------
+   A cell holds only the picture's id (img). The picture itself is a data: URL in IndexedDB,
+   plus an uploaded copy (blob) when the page runs on Claude. */
+const mem=new Map();let assets=null,idb=null;
+const store=()=>idb??=new Promise((ok,no)=>{const r=indexedDB.open('family-jeopardy',1);r.onupgradeneeded=()=>r.result.createObjectStore('img');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+const tx=async(m,f)=>{const d=await store();return new Promise((ok,no)=>{const t=d.transaction('img',m),r=f(t.objectStore('img'));t.oncomplete=()=>ok(r.result);t.onerror=t.onabort=()=>no(t.error)})};
+async function putPic(id,url){try{await tx('readwrite',s=>s.put(url,id));return true}catch(e){console.warn(e);mem.set(id,url);return false}}
+async function getPic(id){if(mem.has(id))return mem.get(id);try{return await tx('readonly',s=>s.get(id))}catch{return null}}
+async function show(img,o){const id=o.img;img.dataset.id=id;const u=await getPic(id)||(o.blob?'/_blob/'+o.blob:'');if(img.dataset.id!==id)return;if(u)img.src=u;else img.onerror?.()}
+const readURL=b=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=()=>no(r.error);r.readAsDataURL(b)});
+async function shrink(f){const u=URL.createObjectURL(f);try{const i=new Image();i.src=u;await i.decode();
+  if(f.type==='image/gif'&&f.size<4e6)return await readURL(f);// keeps it moving
+  const w=i.naturalWidth||800,h=i.naturalHeight||600,k=Math.min(1,1600/Math.max(w,h)),c=el('canvas');c.width=Math.max(1,Math.round(w*k));c.height=Math.max(1,Math.round(h*k));
+  const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(i,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.85)}finally{URL.revokeObjectURL(u)}}
+const toBlob=u=>{const[h,d]=u.split(',');return new Blob([Uint8Array.from(atob(d),c=>c.charCodeAt(0))],{type:h.slice(5,h.indexOf(';'))})};
+let sending=false;async function upload(){if(!assets||sending)return;sending=true;const tried=new Set();
+ for(;;){const o=live().filter(g=>g.updated).flatMap(g=>g.cells.flat()).find(o=>o.img&&!o.blob&&!tried.has(o.img));if(!o)break;const id=o.img;tried.add(id);
+  try{const u=await getPic(id);if(!u)continue;const r=await assets.upload(toBlob(u));
+   for(const g of live()){let hit=false;g.cells.flat().forEach(o=>{if(o.img===id){o.blob=r.id;hit=true}});if(hit)save(g.id,true)}}catch(e){console.warn(e)}}
+ sending=false}
+// drop pictures no game uses any more, once they are over a day old
+async function tidy(){try{const used=new Set(live().flatMap(g=>g.cells.flat().map(o=>o.img)));for(const k of await tx('readonly',s=>s.getAllKeys()))if(!used.has(k)&&parseInt(k.slice(0,8),36)<Date.now()-864e5)await tx('readwrite',s=>s.delete(k))}catch{}}
 
 /* ---------- undo messages ---------- */
 let tt;function hideToast(){$('toast').hidden=true;clearTimeout(tt)}
@@ -171,16 +203,16 @@ function board(){const g=G(),b=$('board'),E=mode==='edit',out=[];
  g.cats.forEach((t,c)=>{if(!E)return out.push(el('div','cat',t||'Category '+(c+1)));
   const i=el('textarea','cat');i.id='cat-'+c;i.value=t;i.placeholder='Category '+(c+1);i.maxLength=60;i.setAttribute('aria-label','Title of column '+(c+1));
   i.oninput=()=>{i.value=i.value.replace(/\n/g,' ');G().cats[c]=i.value;save()};i.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();($('cat-'+(c+1))||i).focus()}};out.push(i)});
- g.cells.forEach((row,r)=>row.forEach((o,c)=>{const n=el('button',E?'edit'+(o.q?'':' empty'):'val'+(o.x?' used':''));n.dataset.p=r+'-'+c;
+ g.cells.forEach((row,r)=>row.forEach((o,c)=>{const n=el('button',E?'edit'+(o.q||o.img?'':' empty'):'val'+(o.x?' used':''));n.dataset.p=r+'-'+c;
   const where=`${g.cats[c]||'Category '+(c+1)} for ${V(r)}`;
-  if(E){n.append(el('b','',V(r)),el('span','',o.q||'Add question'));if(o.q&&!o.a)n.append(el('i','','No answer yet'));if(o.dd)n.append(el('i','dd','Daily Double'));n.setAttribute('aria-label','Edit '+where);n.onclick=()=>openEd(r,c)}
+  if(E){n.append(el('b','',V(r)),el('span','',o.q||(o.img?'Picture question':'Add question')));if(o.img&&o.q)n.append(el('i','dd','Has picture'));if((o.q||o.img)&&!o.a)n.append(el('i','','No answer yet'));if(o.dd)n.append(el('i','dd','Daily Double'));n.setAttribute('aria-label','Edit '+where);n.onclick=()=>openEd(r,c)}
   else{n.textContent=V(r);n.setAttribute('aria-label',where+(o.x?', already played':''));n.onclick=()=>openCell(r,c)}
   out.push(n)}));
  b.replaceChildren(...out)}
 const fs=s=>s.length<50?'clamp(28px,6.4cqw,88px)':s.length<120?'clamp(25px,4.8cqw,66px)':s.length<260?'clamp(21px,3.5cqw,46px)':'clamp(18px,2.6cqw,32px)';
 const para=(s,c)=>{const p=el('p',c,s);p.style.setProperty('--fs',fs(s));return p};
 function card(){const g=G(),o=g.cells[view.r][view.c],k=$('card'),dd=view.s==='dd';
- const q=o.q||'No question written for this cell yet',a=o.a||'No answer written for this cell yet';
+ const q=o.q||o.img?o.q:'No question written for this cell yet',a=o.a||'No answer written for this cell yet';
  k.style.cursor=dd?'default':'';
  if(dd){const w=el('div','wager');k.replaceChildren(el('h2','','Daily Double!'),w);
   const L=el('label','','Team'),s=el('select');s.id='wTeam';g.teams.forEach((t,i)=>{const x=el('option','',t.name||'Team '+(i+1));x.value=i;s.append(x)});L.append(s);
@@ -188,8 +220,9 @@ function card(){const g=G(),o=g.cells[view.r][view.c],k=$('card'),dd=view.s==='d
   const b=el('button','','Show question');b.onclick=e=>{e.stopPropagation();amt=Math.max(0,Math.round(+n.value||0));active=g.teams.length?+s.value:-1;view.s='q';stamp=Date.now();render();k.focus()};
   n.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();b.click()}};
   if(g.teams.length)w.append(L);w.append(M,b);
- }else if(view.s==='q')k.replaceChildren(para(q));
- else k.replaceChildren(para(q,'asked'),para(a,'ans'));
+ }else{let pic=null;if(o.img){pic=k.querySelector('img');if(pic?.dataset.id!==o.img){pic=el('img');pic.alt='Picture for this question';pic.onerror=()=>pic.replaceWith(para('This picture is not saved on this device','asked'));show(pic,o)}}
+  const top=[pic,q&&para(q,view.s==='a'?'asked':pic?'cap':'')].filter(Boolean);
+  k.replaceChildren(...top,...(view.s==='a'?[para(a,pic?'ans cap':'ans')]:[]))}
  $('hint').textContent=dd?'Pick the team and how much they risk':view.s==='q'?'Click to show the answer':'Click to go back to the board';
  $('keep').textContent=o.x?'Put back on the board':'Back without crossing out'}
 function teams(){const g=G(),n=amt||g.step;
@@ -213,11 +246,24 @@ $('reset').onclick=()=>undoable('Board and scores reset',()=>{G().cells.flat().f
 $('full').onclick=async()=>{try{document.fullscreenElement?await document.exitFullscreen():await document.documentElement.requestFullscreen()}catch{toast('Full screen is not available here. Try your browser\'s own full screen, usually F11.')}};
 
 /* ---------- editing ---------- */
-function openEd(r,c){ed={r,c};const g=G(),o=g.cells[r][c];$('dT').textContent=`${g.cats[c]||'Category '+(c+1)} for ${V(r)}`;$('q').value=o.q;$('a').value=o.a;$('dd').checked=o.dd;
+function openEd(r,c){ed={r,c};const g=G(),o=g.cells[r][c];$('dT').textContent=`${g.cats[c]||'Category '+(c+1)} for ${V(r)}`;$('q').value=o.q;$('a').value=o.a;$('dd').checked=o.dd;pic();
  $('prev').disabled=!r&&!c;$('next').disabled=r===g.cells.length-1&&c===g.cats.length-1;if(!$('dlg').open)$('dlg').showModal();$('q').focus()}
 function move(d){const n=G().cells.length,i=ed.c*n+ed.r+d;openEd(i%n,Math.floor(i/n))}
 const put=(k,v)=>{G().cells[ed.r][ed.c][k]=v;save()};
 $('q').oninput=e=>put('q',e.target.value);$('a').oninput=e=>put('a',e.target.value);$('dd').onchange=e=>put('dd',e.target.checked);
+function pic(msg){const o=G().cells[ed.r][ed.c],t=$('thumb');$('addPic').textContent=o.img?'Change picture':'Add picture';$('rmPic').hidden=!o.img;$('picMsg').textContent=msg??(o.img?'':'You can also paste or drop one here');
+ t.onerror=()=>{t.hidden=true;$('picMsg').textContent='This picture is not saved on this device'};t.hidden=!o.img;if(o.img)show(t,o);else{t.dataset.id='';t.removeAttribute('src')}}
+async function setPic(f){const g=cur,{r,c}=ed,here=()=>$('dlg').open&&cur===g&&ed.r===r&&ed.c===c;$('picMsg').textContent='Adding picture…';let u;
+ try{u=await shrink(f)}catch{if(here())pic('That picture could not be opened. Try a JPG or PNG.');return}
+ const id=uid(),ok=await putPic(id,u),o=games[g]?.cells?.[r]?.[c];if(!o)return;o.img=id;o.blob='';save(g);upload();
+ if(here())pic(ok?undefined:'Your browser would not store this picture, so it will be gone after a refresh.');else render()}
+$('addPic').onclick=()=>$('picFile').click();$('picFile').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)setPic(f)};
+$('rmPic').onclick=()=>{const o=G().cells[ed.r][ed.c];o.img=o.blob='';save();pic();$('addPic').focus()};
+const image=l=>[...l||[]].find(f=>f.type.startsWith('image/'));
+$('dlg').addEventListener('paste',e=>{const f=image(e.clipboardData?.files);if(f){e.preventDefault();setPic(f)}});
+$('dlg').ondragover=e=>{if([...e.dataTransfer.types].includes('Files')){e.preventDefault();$('dlg').classList.add('over')}};
+$('dlg').ondragleave=e=>{if(!$('dlg').contains(e.relatedTarget))$('dlg').classList.remove('over')};
+$('dlg').ondrop=e=>{$('dlg').classList.remove('over');if(!e.dataTransfer.files.length)return;e.preventDefault();const f=image(e.dataTransfer.files);f?setPic(f):pic('That file is not a picture.')};
 $('prev').onclick=()=>move(-1);$('next').onclick=()=>move(1);$('done').onclick=()=>$('dlg').close();
 $('dlg').onclose=()=>{render();if(ed)document.querySelector(`[data-p="${ed.r}-${ed.c}"]`)?.focus({preventScroll:true})};
 $('name').oninput=e=>{G().title=e.target.value;save();const o=$('pick').selectedOptions[0];if(o)o.textContent=e.target.value||'Untitled game'};
@@ -234,10 +280,14 @@ $('del').onclick=()=>{const id=cur;undoable(`Deleted ${G().title||'game'}`,()=>{
 
 /* ---------- backup files ---------- */
 let saver=null;
-$('save').onclick=async()=>{try{await saver('jeopardy-games.json',JSON.stringify({app:'family-jeopardy',games:live()},null,1))}catch{toast('The backup file was not saved')}};
+$('save').onclick=async()=>{try{const images={};let lost=0;
+  for(const o of live().flatMap(g=>g.cells.flat()))if(o.img&&!images[o.img]){let u=await getPic(o.img);if(!u&&o.blob)try{const r=await fetch('/_blob/'+o.blob);if(r.ok)u=await readURL(await r.blob())}catch{}
+   if(u)images[o.img]=u;else lost++}
+  await saver('jeopardy-games.json',JSON.stringify({app:'family-jeopardy',games:live(),images}));if(lost)toast(`Backup saved, but ${lost} picture${lost>1?'s':''} could not be included`)}catch(e){console.warn(e);toast('The backup file was not saved')}};
 $('load').onclick=()=>$('file').click();
 $('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
- try{const l=JSON.parse(await f.text()).games.map(clean).filter(Boolean);if(!l.length)throw 0;for(const g of l){g.id=uid();games[g.id]=g;cur=g.id;save(g.id)}render();toast(`Loaded ${l.length} game${l.length>1?'s':''}`)}
+ try{const j=JSON.parse(await f.text()),l=j.games.map(clean).filter(Boolean);if(!l.length)throw 0;let full=false;
+  for(const[k,u]of Object.entries(j.images||{}))if(/^[a-z0-9]+$/.test(k)&&/^data:image\/(jpeg|png|gif|webp);base64,/.test(u)){if(!await putPic(k,u))full=true;l.forEach(g=>g.cells.flat().forEach(o=>{if(o.img===k)o.blob=''}))}for(const g of l){g.id=uid();games[g.id]=g;cur=g.id;save(g.id)}render();upload();toast(full?'Games loaded, but your browser would not store all the pictures':`Loaded ${l.length} game${l.length>1?'s':''}`)}
  catch{toast('That file is not a backup from this page')}};
 
 /* ---------- start ---------- */
@@ -247,7 +297,8 @@ function start(d){let s=d;if(!s?.games)try{s=JSON.parse(localStorage.getItem(KEY
  if(!live().length){const g=sample();games[g.id]=g;cur=g.id}
  ensure();render();connect()}
 async function connect(){
- if(!window.claude?.use){status('Saves in this browser');saver=async(n,t)=>{const a=el('a');a.href=URL.createObjectURL(new Blob([t],{type:'application/json'}));a.download=n;a.click()};$('save').hidden=false;return}
+ if(!window.claude?.use){status('Saves in this browser');saver=async(n,t)=>{const a=el('a');a.href=URL.createObjectURL(new Blob([t],{type:'application/json'}));a.download=n;a.click()};$('save').hidden=false;if(live().some(g=>g.updated))tidy();return}
+ claude.use('assets').then(x=>{assets=x;upload()}).catch(()=>{});
  claude.use('downloads').then(x=>{if(x){saver=(filename,data)=>x.save({filename,data});$('save').hidden=false}}).catch(()=>{});
  status('Loading saved games…');
  try{db=await claude.use('db');if(!db)throw 0;const t=setTimeout(()=>synced||status('Saved in this browser only'),10000);
